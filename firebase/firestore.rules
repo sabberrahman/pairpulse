@@ -1,0 +1,40 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc(uid) {
+      return get(/databases/$(database)/documents/users/$(uid));
+    }
+
+    function isSelf(uid) {
+      return signedIn() && request.auth.uid == uid;
+    }
+
+    function isPairMember(pairId) {
+      return signedIn() &&
+        request.auth.uid in get(/databases/$(database)/documents/pairs/$(pairId)).data.members;
+    }
+
+    match /users/{uid} {
+      // Partner code lookup requires reading other users by partnerCode.
+      allow read: if signedIn();
+      allow create, update: if isSelf(uid);
+      allow delete: if false;
+    }
+
+    match /pairs/{pairId} {
+      allow read, update: if isPairMember(pairId);
+      allow create: if signedIn();
+      allow delete: if false;
+
+      match /activity/{activityId} {
+        allow read: if isPairMember(pairId);
+        allow create: if isPairMember(pairId) && request.resource.data.senderId == request.auth.uid;
+        allow update, delete: if false;
+      }
+    }
+  }
+}
